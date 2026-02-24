@@ -1,0 +1,94 @@
+http:
+  port: 8080
+admin:
+  port: 9876
+  host: localhost
+apiEndpoints:
+  login:
+    host: '*'
+    paths:
+    - /authentication/login
+    methods:
+    - POST
+  register:
+    host: '*'
+    paths:
+    - /authentication/register
+    methods:
+    - POST
+  getUser:
+    host: '*'
+    paths:
+    - /user/list
+    methods:
+    - GET
+  updateUser:
+    host: '*'
+    paths:
+    - /user/update/*
+    methods:
+    - PUT
+  deleteUser:
+    host: '*'
+    paths:
+    - /user/delete/*
+    methods:
+    - DELETE
+serviceEndpoints:
+  endPointGo:
+    url: http://localhost:3100
+policies:
+- basic-auth
+- cors
+- expression
+- key-auth
+- log
+- oauth2
+- proxy
+- jwt
+- rate-limit
+pipelines:
+  #LOGIN REGISTER
+  authPipeline:
+    apiEndpoints:
+    - login
+    - register
+    policies:
+    - rate-limit:
+      - action:
+          max: 5
+          windowMs: 60000
+          message: "Try again 1 minutes"
+    - expression:
+      - action:
+          jscode: >
+            req.url = req.url
+              .replace(/^\/authentication\/login/, "/auth/login")
+              .replace(/^\/authentication\/register/, "/auth/register");
+    - proxy:
+      - action:
+          serviceEndpoint: endPointGo
+          changeOrigin: true
+
+  #USER CRUD
+  userPipeline:
+    apiEndpoints:
+    - getUser
+    - updateUser
+    - deleteUser
+    policies:
+    - jwt:
+      - action:
+          secretOrPublicKey: ${JWT_SECRET}
+          checkCredentialExistence: false
+    - expression:
+      - action:
+          jscode: >
+            req.url = req.url
+              .replace(/^\/user\/list/, "/user")
+              .replace(/^\/user\/update\/(.+)/, "/user/$1")
+              .replace(/^\/user\/delete\/(.+)/, "/user/$1");
+    - proxy:
+      - action:
+          serviceEndpoint: endPointGo
+          changeOrigin: true
